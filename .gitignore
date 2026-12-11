@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+artifacts/
+player-data/
+output/
+tmp/
+*.pdf
+*.zip
+.env
+.env.*

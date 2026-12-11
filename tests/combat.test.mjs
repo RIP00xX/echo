@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createWorld,step,BotPolicy,observation} from '../combat.js';
+test('jump rises, permits air steering, lands, and does not repeat when held',()=>{
+ const w=createWorld();
+ step(w,[{jump:true},{}],1/60);
+ assert.ok(w.fighters[0].y>0);
+ const initialX=w.fighters[0].x;
+ for(let i=0;i<12;i++)step(w,[{jump:true,moveX:1},{}],1/60);
+ assert.ok(w.fighters[0].x>initialX);
+ assert.ok(w.fighters[0].vy<8);
+ for(let i=0;i<100;i++)step(w,[{jump:true},{}],1/60);
+ assert.equal(w.fighters[0].y,0);
+ assert.equal(w.fighters[0].vy,0);
+ step(w,[{},{}],1/60);
+ step(w,[{jump:true},{}],1/60);
+ assert.ok(w.fighters[0].y>0);
+});
+test('a ground-level projectile passes beneath an airborne fighter',()=>{
+ const w=createWorld(),p=w.fighters[0],e=w.fighters[1];
+ p.z=0;p.y=1.4;p.vy=0;e.z=5;
+ w.projectiles.push({owner:1,x:0,z:.2,y:1.25,dx:0,dz:-1,life:1});
+ step(w,[{},{}],1/60);
+ assert.equal(p.hp,100);
+});
+const tick=(w,a,n=1)=>{for(let i=0;i<n;i++)step(w,a,1/60);};
+test('blade hits in range and cannot hit through facing direction',()=>{const w=createWorld();w.fighters[0].z=0;w.fighters[1].z=2;tick(w,[{slash:true,yaw:0},{}],12);assert.equal(w.fighters[1].hp,84);const v=createWorld();v.fighters[0].z=0;v.fighters[1].z=-2;tick(v,[{slash:true,yaw:0},{}],12);assert.equal(v.fighters[1].hp,100);});
+test('timed parry prevents damage and stuns attacker',()=>{const w=createWorld();w.fighters[0].z=0;w.fighters[1].z=2;tick(w,[{slash:true,yaw:0},{parry:true,yaw:Math.PI}],12);assert.equal(w.fighters[1].hp,100);assert.ok(w.fighters[0].stun>.5);});
+test('dash grants invulnerability, costs energy, respects cooldown',()=>{const w=createWorld();tick(w,[{dash:true},{}]);assert.ok(w.fighters[0].invuln>0);assert.ok(w.fighters[0].energy<73);tick(w,[{dash:true},{}],10);assert.ok(w.fighters[0].energy>70);assert.ok(w.fighters[0].dash>1);});
+test('movement remains inside arena',()=>{const w=createWorld();tick(w,[{moveX:1,moveZ:1},{}],600);assert.ok(Math.hypot(w.fighters[0].x,w.fighters[0].z)<=17.251);});
+test('projectiles are reflected by facing parry',()=>{const w=createWorld();w.fighters[0].z=0;w.fighters[1].z=4;tick(w,[{shot:true,yaw:0},{parry:true,yaw:Math.PI}],8);assert.equal(w.fighters[1].hp,100);assert.equal(w.projectiles[0].owner,1);});
+test('observations are detached from live state',()=>{const w=createWorld(),o=observation(w,1);o.self.hp=0;o.arena.pillars[0][0]=999;assert.equal(w.fighters[1].hp,100);assert.equal(observation(w,0).arena.pillars[0][0],-8);});
+test('two bots complete a finite, valid match',()=>{const w=createWorld(),bots=[new BotPolicy(1),new BotPolicy(2)];for(let i=0;i<5500&&!w.ended;i++){step(w,bots.map((b,id)=>b.act(observation(w,id),1/60)),1/60);for(const s of w.fighters){assert.ok(Number.isFinite(s.x));assert.ok(s.energy>=0&&s.energy<=100);}}assert.ok(w.ended);});
